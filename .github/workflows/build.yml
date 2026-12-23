@@ -2,7 +2,6 @@ name: Build LDLink IPA
 on:
   push:
     branches: [ldlink-build]
-  workflow_dispatch:
 permissions:
   contents: write
   issues: write
@@ -14,33 +13,24 @@ jobs:
         working-directory: ldlink
     steps:
       - uses: actions/checkout@v4
-      - name: Build (unsigned)
+      - name: Build unsigned
         run: |
           set -o pipefail
           xcodebuild -project LDLink.xcodeproj -scheme LDLink -destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log
-      - name: Package IPA
+      - name: Package and publish IPA
         if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p Payload
+          mkdir Payload
           cp -R build/Build/Products/Debug-iphoneos/LDLink.app Payload/
           zip -r -q LDLink.ipa Payload
-          ls -lh LDLink.ipa
-      - name: Publish release with IPA
-        if: success()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create build-latest --title "LDLink (latest build)" --notes "Unsigned IPA. Sign with SideStore/AltStore before installing." || true
+          gh release create build-latest --title "LDLink latest" --notes "Unsigned IPA" || true
           gh release upload build-latest LDLink.ipa build.log --clobber
-      - name: Report failure as an issue
+      - name: Report failure
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-                - name: Report failure as an issue
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tail -n 200 build.log > issue-body.md || echo "no build.log" > issue-body.md
+          tail -n 200 build.log > issue-body.md || echo "no log" > issue-body.md
           gh issue create --title "LDLink build failed" --body-file issue-body.md
