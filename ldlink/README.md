@@ -76,3 +76,5 @@ Transport technique: zhosix's ldprobe research
 (<https://github.com/zhosix/ldprobe>, AGPL-3.0-only). This is an independent
 implementation written from the documented technique; if you distribute it,
 keep the AGPL obligations in mind.
+
+<!-- rebuild trigger: runner capacity failure on previous run -->
