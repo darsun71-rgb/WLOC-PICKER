@@ -88,16 +88,16 @@ struct PairingRecord {
             throw RecordError.identityFailed("HostCertificate is not valid DER")
         }
 
-        // Import the private key into the keychain so SecIdentity can pair
-        // it with the certificate. Replace any previous import of ours.
+        // Import the private key into the keychain so it can pair with the
+        // certificate. Replace any previous import of ours.
         let tag = Data("com.ldlink.hostkey".utf8)
-        let deleteQuery: [String: Any] = [
+        let deleteKeyQuery: [String: Any] = [
             kSecClass as String: kSecClassKey,
             kSecAttrApplicationTag as String: tag
         ]
-        SecItemDelete(deleteQuery as CFDictionary)
+        SecItemDelete(deleteKeyQuery as CFDictionary)
 
-        let addQuery: [String: Any] = [
+        let addKeyQuery: [String: Any] = [
             kSecClass as String: kSecClassKey,
             kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
             kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
@@ -105,17 +105,42 @@ struct PairingRecord {
             kSecValueData as String: hostPrivateKeyDER,
             kSecAttrIsPermanent as String: true
         ]
-        let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
-        guard addStatus == errSecSuccess else {
-            throw RecordError.identityFailed("keychain key import status \(addStatus)")
+        let addKeyStatus = SecItemAdd(addKeyQuery as CFDictionary, nil)
+        guard addKeyStatus == errSecSuccess else {
+            throw RecordError.identityFailed("keychain key import status \(addKeyStatus)")
         }
 
-        var identity: SecIdentity?
-        let status = SecIdentityCreateWithCertificate(nil, certificate, &identity)
-        guard status == errSecSuccess, let identity else {
-            throw RecordError.identityFailed("SecIdentityCreateWithCertificate status \(status)")
+        // Import the certificate too (ignore "already exists").
+        let addCertQuery: [String: Any] = [
+            kSecClass as String: kSecClassCertificate,
+            kSecValueRef as String: certificate
+        ]
+        let addCertStatus = SecItemAdd(addCertQuery as CFDictionary, nil)
+        guard addCertStatus == errSecSuccess || addCertStatus == errSecDuplicateItem else {
+            throw RecordError.identityFailed("keychain certificate import status \(addCertStatus)")
         }
-        return identity
+
+        // SecIdentityCreateWithCertificate is macOS-only; on iOS, query the
+        // keychain for identities and pick the one holding our certificate.
+        let identityQuery: [String: Any] = [
+            kSecClass as String: kSecClassIdentity,
+            kSecReturnRef as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll
+        ]
+        var result: CFTypeRef?
+        let queryStatus = SecItemCopyMatching(identityQuery as CFDictionary, &result)
+        guard queryStatus == errSecSuccess, let identities = result as? [SecIdentity] else {
+            throw RecordError.identityFailed("identity query status \(queryStatus)")
+        }
+        for identity in identities {
+            var identityCert: SecCertificate?
+            if SecIdentityCopyCertificate(identity, &identityCert) == errSecSuccess,
+               let identityCert,
+               SecCertificateCopyData(identityCert) as Data == hostCertificateDER {
+                return identity
+            }
+        }
+        throw RecordError.identityFailed("no identity matched the host certificate")
     }
 
     // MARK: - Persistence (app container only)
