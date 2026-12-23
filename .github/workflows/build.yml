@@ -37,4 +37,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          { echo "Build failed. Last 200 lines:"; echo '
+                - name: Report failure as an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tail -n 200 build.log > issue-body.md || echo "no build.log" > issue-body.md
+          gh issue create --title "LDLink build failed" --body-file issue-body.md
