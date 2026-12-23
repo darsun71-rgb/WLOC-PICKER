@@ -256,7 +256,8 @@ final class ServiceConnection {
         SSLSetSessionOption(context, .breakOnServerAuth, true)
 
         var status = SSLHandshake(context)
-        if status == errSSLServerAuthCompleted {
+        // errSSLServerAuthCompleted (-9841) is not exposed to Swift.
+        if status == OSStatus(-9841) {
             status = SSLHandshake(context)
         }
         while status == errSSLWouldBlock {
@@ -416,7 +417,7 @@ enum LockdownTransport {
         }
         let connectRC = withUnsafePointer(to: &address) { pointer in
             pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size))
+                Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size))
             }
         }
         if connectRC != 0 {
